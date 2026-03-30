@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DAI · Design &amp; Entitlement Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --navy:        #0f1e3c;
+  --navy-mid:    #162444;
+  --gold:        #c9a84c;
+  --gold-light:  #e0c068;
+  --gold-dim:    rgba(201,168,76,0.15);
+  --gold-border: rgba(201,168,76,0.25);
+  --text:        #e8e2d6;
+  --muted:       rgba(232,226,214,0.5);
+  --dim:         rgba(232,226,214,0.28);
+  --red:         #c04848;
+  --green:       #4a9a6a;
+  --blue:        #4a7ab5;
+  --panel:       rgba(255,255,255,0.04);
+  --pborder:     rgba(201,168,76,0.2);
+  --r:           6px;
+}
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--navy); color:var(--text); font-family:'Lato',sans-serif; font-weight:300; min-height:100vh; }
+
+/* ── HEADER ── */
+.hdr { background:var(--navy); border-bottom:1px solid var(--gold-border); padding:0 32px; display:flex; align-items:stretch; justify-content:space-between; position:sticky; top:0; z-index:100; }
+.hdr-l { display:flex; align-items:center; gap:18px; padding:16px 24px 16px 0; border-right:1px solid var(--gold-border); }
+.logo { width:40px; height:40px; background:var(--gold); border-radius:3px; display:flex; align-items:center; justify-content:center; font-family:'Playfair Display',serif; font-size:14px; font-weight:600; color:var(--navy); flex-shrink:0; }
+.hdr-eyebrow { font-size:8.5px; letter-spacing:3px; text-transform:uppercase; color:var(--gold); font-weight:700; margin-bottom:3px; }
+.hdr-title { font-family:'Playfair Display',serif; font-size:19px; font-weight:400; line-height:1; }
+.hdr-r { display:flex; align-items:center; gap:14px; padding:16px 0; }
+.status-pill { display:flex; align-items:center; gap:7px; padding:5px 13px; border:1px solid var(--gold-border); border-radius:20px; font-size:9.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); font-weight:700; }
+.sdot { width:6px; height:6px; border-radius:50%; background:var(--gold); animation:pulse 2.5s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
+#ts { font-size:10px; color:var(--dim); }
+.hbtn { background:none; border:1px solid var(--gold-border); border-radius:var(--r); color:var(--gold); font-family:'Lato',sans-serif; font-size:9.5px; letter-spacing:1.5px; text-transform:uppercase; padding:6px 13px; cursor:pointer; transition:background .2s; font-weight:700; }
+.hbtn:hover { background:var(--gold-dim); border-color:var(--gold); }
+
+/* ── TABS ── */
+.tabs { background:rgba(0,0,0,.12); border-bottom:1px solid var(--pborder); padding:0 32px; display:flex; }
+.tab { padding:11px 18px; font-size:9.5px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; transition:color .2s,border-color .2s; font-weight:700; user-select:none; }
+.tab:hover { color:var(--text); }
+.tab.on { color:var(--gold); border-bottom-color:var(--gold); }
+
+/* ── STATES ── */
+#loading { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:55vh; gap:18px; }
+.spin { width:34px; height:34px; border:2px solid var(--gold-border); border-top-color:var(--gold); border-radius:50%; animation:spin .85s linear infinite; }
+@keyframes spin { to{transform:rotate(360deg)} }
+#loading p { font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); }
+#errbox { display:none; flex-direction:column; align-items:center; justify-content:center; min-height:55vh; gap:14px; padding:32px; text-align:center; }
+#errbox h3 { font-family:'Playfair Display',serif; font-size:22px; color:var(--red); font-weight:400; }
+#errbox p { font-size:12px; color:var(--muted); line-height:1.8; max-width:520px; }
+#dash { display:none; }
+.tsec { display:none; }
+.tsec.on { display:block; }
+.content { padding:22px 32px; }
+
+/* ── KPI GRID ── */
+.kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:11px; margin-bottom:20px; }
+.kpi { background:var(--panel); border:1px solid var(--pborder); border-radius:var(--r); padding:15px 12px; text-align:center; transition:border-color .2s,background .2s; }
+.kpi:hover { border-color:rgba(201,168,76,.5); background:rgba(255,255,255,.07); }
+.kpi-lbl { font-size:8px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); font-weight:700; margin-bottom:7px; min-height:22px; display:flex; align-items:center; justify-content:center; line-height:1.5; }
+.kpi-val { font-family:'Playfair Display',serif; font-size:25px; color:var(--gold); font-weight:400; line-height:1; }
+.kpi-sub { font-size:9px; color:var(--dim); margin-top:4px; }
+
+/* ── LAYOUT ── */
+.g2 { display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:16px; }
+.g3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:15px; margin-bottom:16px; }
+.g4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:15px; margin-bottom:16px; }
+.panel { background:var(--panel); border:1px solid var(--pborder); border-radius:var(--r); padding:16px; margin-bottom:16px; }
+.panel:last-child { margin-bottom:0; }
+.ptitle { font-size:8.5px; letter-spacing:2.5px; text-transform:uppercase; color:var(--gold); font-weight:700; margin-bottom:14px; }
+.divider { border:none; border-top:1px solid var(--pborder); margin:13px 0; }
+
+/* ── BARS ── */
+.brow { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.blbl { font-size:10.5px; color:rgba(232,226,214,.62); width:126px; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.btrack { flex:1; background:rgba(255,255,255,.07); border-radius:2px; height:6px; }
+.bfill { height:6px; border-radius:2px; background:var(--gold); transition:width .7s ease; }
+.bfill.over { background:var(--red); }
+.bfill.good { background:var(--green); }
+.bval { font-size:10.5px; color:var(--muted); width:40px; text-align:right; flex-shrink:0; }
+
+/* ── STATS ── */
+.sp { display:flex; justify-content:space-between; align-items:baseline; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.05); gap:8px; }
+.sp:last-child { border-bottom:none; }
+.sk { font-size:10.5px; color:var(--muted); }
+.sv { font-size:13px; color:var(--text); font-family:'Playfair Display',serif; text-align:right; }
+
+/* ── FLAGS ── */
+.frow { display:flex; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.05); }
+.frow:last-child { border-bottom:none; }
+.fdot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.fred { background:var(--red); }
+.famber { background:var(--gold); }
+.ftxt { font-size:10.5px; color:rgba(232,226,214,.58); flex:1; }
+.fct { font-size:14px; color:var(--text); font-family:'Playfair Display',serif; }
+
+/* ── TABLE ── */
+.tcontrols { display:flex; align-items:center; gap:9px; margin-bottom:13px; flex-wrap:wrap; }
+.fsel, .sinput { background:rgba(255,255,255,.05); border:1px solid var(--pborder); border-radius:var(--r); color:var(--text); font-family:'Lato',sans-serif; font-size:10.5px; padding:6px 9px; outline:none; transition:border-color .2s; }
+.fsel { cursor:pointer; }
+.fsel option { background:#1d2f52; }
+.sinput { flex:1; min-width:160px; }
+.sinput::placeholder { color:var(--dim); }
+.fsel:focus,.sinput:focus { border-color:rgba(201,168,76,.55); }
+.tcount { font-size:9.5px; color:var(--dim); margin-left:auto; letter-spacing:.5px; }
+.twrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-family:'Lato',sans-serif; }
+thead th { font-size:8px; letter-spacing:1.8px; text-transform:uppercase; color:rgba(201,168,76,.7); border-bottom:1px solid var(--pborder); padding:7px 9px; text-align:left; font-weight:700; white-space:nowrap; cursor:pointer; user-select:none; transition:color .2s; }
+thead th:hover { color:var(--gold); }
+thead th.sa::after { content:' ↑'; }
+thead th.sd::after { content:' ↓'; }
+tbody tr { transition:background .12s; }
+tbody tr:hover { background:rgba(255,255,255,.04); }
+tbody td { font-size:11px; color:rgba(232,226,214,.68); border-bottom:1px solid rgba(255,255,255,.04); padding:7px 9px; white-space:nowrap; }
+td.nc { color:var(--text); }
+
+/* ── BADGES ── */
+.badge { display:inline-block; padding:2px 7px; border-radius:10px; font-size:8px; letter-spacing:1px; text-transform:uppercase; font-weight:700; }
+.bc  { background:rgba(74,154,106,.18); color:#72cc90; }
+.buc { background:rgba(74,122,181,.18); color:#7daae0; }
+.b5  { background:rgba(201,168,76,.18); color:#e0c068; }
+.b4  { background:rgba(180,130,50,.15); color:#d4a860; }
+.b3  { background:rgba(160,100,50,.15); color:#c8885a; }
+.b2  { background:rgba(140,80,50,.15); color:#c07055; }
+.b1  { background:rgba(120,60,50,.15); color:#b86050; }
+.b0  { background:rgba(100,50,50,.15); color:#a85050; }
+.bsold { background:rgba(140,80,200,.15); color:#b888e0; }
+.bx  { background:rgba(100,100,100,.15); color:#909090; }
+
+/* ── YOC ── */
+.yrow { display:flex; align-items:center; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.05); gap:10px; }
+.yrow:last-child { border-bottom:none; }
+.ylbl { font-size:10.5px; color:var(--muted); width:155px; flex-shrink:0; }
+.ybar { flex:1; }
+.ytrack { height:4px; background:rgba(255,255,255,.07); border-radius:2px; }
+.yfill { height:4px; background:var(--gold); border-radius:2px; }
+.yval { font-family:'Playfair Display',serif; font-size:13px; color:var(--text); width:56px; text-align:right; flex-shrink:0; }
+.ydelta { font-size:10px; width:52px; text-align:right; flex-shrink:0; }
+
+/* ── CHARTS ── */
+.cwrap { position:relative; width:100%; }
+
+/* ── LEGEND CHIPS ── */
+.legend { display:flex; flex-wrap:wrap; gap:14px; margin-bottom:10px; }
+.lchip { display:flex; align-items:center; gap:5px; font-size:10px; color:var(--muted); }
+.lsq { width:9px; height:9px; border-radius:2px; flex-shrink:0; }
+
+/* ── FOOTER ── */
+.footer { border-top:1px solid var(--pborder); padding:13px 32px; display:flex; align-items:center; justify-content:space-between; background:rgba(0,0,0,.1); }
+.fl { font-size:9.5px; color:var(--dim); letter-spacing:.8px; }
+.fr { font-size:9px; color:var(--dim); }
+
+@media(max-width:1100px){ .kpi-grid{grid-template-columns:repeat(3,1fr)} }
+@media(max-width:820px){ .kpi-grid{grid-template-columns:repeat(2,1fr)} .g2,.g3,.g4{grid-template-columns:1fr} .content{padding:14px} }
+@keyframes fi { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
+.stagger>*{opacity:0;animation:fi .35s ease forwards}
+.stagger>*:nth-child(1){animation-delay:.04s}
+.stagger>*:nth-child(2){animation-delay:.08s}
+.stagger>*:nth-child(3){animation-delay:.12s}
+.stagger>*:nth-child(4){animation-delay:.16s}
+.stagger>*:nth-child(5){animation-delay:.20s}
+.stagger>*:nth-child(6){animation-delay:.24s}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-l">
+    <div class="logo">DAI</div>
+    <div>
+      <div class="hdr-eyebrow">Design &amp; Entitlement</div>
+      <div class="hdr-title">Executive Dashboard</div>
+    </div>
+  </div>
+  <div class="hdr-r">
+    <div class="status-pill"><div class="sdot" id="sdot"></div><span id="stxt">Loading…</span></div>
+    <div id="ts"></div>
+    <button class="hbtn" onclick="init()">↻ Refresh</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <div class="tab on"  data-t="overview">Overview</div>
+  <div class="tab"     data-t="pipeline">Pipeline</div>
+  <div class="tab"     data-t="milestones">Milestones</div>
+  <div class="tab"     data-t="efficiency">Efficiency</div>
+  <div class="tab"     data-t="yoc">Yield on Cost</div>
+</nav>
+
+<div id="loading"><div class="spin"></div><p>Loading from Box…</p></div>
+<div id="errbox"><h3>Unable to Load Data</h3><p id="errmsg"></p><button class="hbtn" style="margin-top:8px" onclick="init()">Retry</button></div>
+
+<div id="dash">
+
+  <!-- OVERVIEW -->
+  <div class="tsec on" id="t-overview">
+    <div class="content">
+      <div class="kpi-grid stagger" id="kpi-grid"></div>
+      <div class="g3">
+        <div class="panel">
+          <div class="ptitle">Portfolio Status</div>
+          <div id="status-bars"></div>
+          <hr class="divider">
+          <div id="portfolio-totals"></div>
+        </div>
+        <div class="panel">
+          <div class="ptitle">Milestone Duration — Avg vs Target</div>
+          <div id="ms-bars"></div>
+          <div style="margin-top:12px;display:flex;gap:14px;flex-wrap:wrap">
+            <div class="lchip"><div class="lsq" style="background:var(--green)"></div>On/under target</div>
+            <div class="lchip"><div class="lsq" style="background:var(--red)"></div>Over target</div>
+          </div>
+        </div>
+        <div class="panel"><div class="ptitle">Red Flag Insights</div><div id="red-flags"></div></div>
+      </div>
+      <div class="g2">
+        <div class="panel">
+          <div class="ptitle">Project Manager Workload</div>
+          <table><thead><tr><th>Manager</th><th>Active</th><th>Units</th><th>Load</th></tr></thead><tbody id="pm-tbody"></tbody></table>
+          <hr class="divider">
+          <div class="ptitle">Product Type Mix</div>
+          <div id="product-mix"></div>
+        </div>
+        <div class="panel"><div class="ptitle">Pipeline by Status</div><div class="cwrap" style="height:230px"><canvas id="c-status"></canvas></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIPELINE -->
+  <div class="tsec" id="t-pipeline">
+    <div class="content">
+      <div class="panel">
+        <div class="ptitle">Active Project Pipeline</div>
+        <div class="tcontrols">
+          <select class="fsel" id="f-pm"><option value="">All Project Managers</option></select>
+          <select class="fsel" id="f-st"><option value="">All Statuses</option></select>
+          <select class="fsel" id="f-ld"><option value="">All Project Leads</option></select>
+          <select class="fsel" id="f-ty"><option value="">All Product Types</option></select>
+          <input class="sinput" id="f-q" type="text" placeholder="Search project or city…">
+          <span class="tcount" id="tcount"></span>
+        </div>
+        <div class="twrap">
+          <table id="ptable">
+            <thead><tr>
+              <th data-c="id">ID</th>
+              <th data-c="name">Project</th>
+              <th data-c="city">City</th>
+              <th data-c="pm">PM</th>
+              <th data-c="lead">Lead</th>
+              <th data-c="status">Status</th>
+              <th data-c="type">Type</th>
+              <th data-c="units">Units</th>
+              <th data-c="contractDate">Contract</th>
+              <th data-c="totalDays">M1→M5</th>
+              <th data-c="totalVar">Variance</th>
+              <th data-c="entCostTotal">Ent. Cost</th>
+              <th data-c="yocM5">YoC M5</th>
+            </tr></thead>
+            <tbody id="ptbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MILESTONES -->
+  <div class="tsec" id="t-milestones">
+    <div class="content">
+      <div class="g2">
+        <div class="panel"><div class="ptitle">Duration: Target vs Actual (Days)</div><div class="cwrap" style="height:290px"><canvas id="c-ms"></canvas></div></div>
+        <div class="panel"><div class="ptitle">M1→M5 Total Days by Project</div><div class="cwrap" id="tdwrap" style="height:290px"><canvas id="c-td"></canvas></div></div>
+      </div>
+      <div class="g4">
+        <div class="panel"><div class="ptitle">M2 — Prelim Site Plan</div><div id="m2s"></div></div>
+        <div class="panel"><div class="ptitle">M4 — Final Site Plan</div><div id="m4s"></div></div>
+        <div class="panel"><div class="ptitle">Revision Metrics</div><div id="revs"></div></div>
+        <div class="panel"><div class="ptitle">Timeline Summary</div><div id="tsum"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EFFICIENCY -->
+  <div class="tsec" id="t-efficiency">
+    <div class="content">
+      <div class="g2">
+        <div class="panel"><div class="ptitle">Zoning Performance (M3)</div><div id="zon-stats"></div></div>
+        <div class="panel"><div class="ptitle">Site Plan Performance (M5)</div><div id="sp-stats"></div></div>
+      </div>
+      <div class="panel"><div class="ptitle">Avg Duration by Project Lead &amp; Milestone</div><div class="cwrap" style="height:310px"><canvas id="c-lead"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- YOC -->
+  <div class="tsec" id="t-yoc">
+    <div class="content">
+      <div class="g2">
+        <div class="panel"><div class="ptitle">Yield on Cost by Milestone</div><div id="yoc-ms"></div></div>
+        <div class="panel"><div class="ptitle">Entitlement Cost Summary</div><div id="ent-sum"></div></div>
+      </div>
+      <div class="panel"><div class="ptitle">YoC Progression — Portfolio Average</div><div class="cwrap" style="height:300px"><canvas id="c-yoc"></canvas></div></div>
+    </div>
+  </div>
+
+</div><!-- /dash -->
+
+<footer class="footer">
+  <div class="fl">DAI Utah &nbsp;·&nbsp; Townhome &amp; Storage Build-to-Rent Portfolio &nbsp;·&nbsp; Draper, UT 84020</div>
+  <div class="fr" id="fsrc">Source: Box · DAI Project Tracker MASTER.xlsx</div>
+</footer>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  SOURCE — public Box shared download URL (no auth required)
+// ══════════════════════════════════════════════════════════════
+const FILE_URL = 'https://daiutah.box.com/shared/static/1qw21pcpd7d8ah7tbyam5q3ko7o29ic1.xlsx';
+
+// ══════════════════════════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════════════════════════
+const sn   = v => (v != null && v !== '' && !isNaN(v)) ? Number(v) : null;
+const fmt  = n => (n != null && !isNaN(n)) ? Number(n).toLocaleString() : '—';
+const fmtD = n => (n != null && !isNaN(n)) ? Math.round(n) + 'd' : '—';
+const fmtP = n => (n != null && !isNaN(n)) ? (Number(n)*100).toFixed(2) + '%' : '—';
+const fmtC = n => (n != null && !isNaN(n)) ? '$' + (n >= 1000 ? Math.round(n/1000) + 'K' : n) : '—';
+const fmtDate = d => !d ? '—' : d instanceof Date ? d.toLocaleDateString('en-US',{month:'short',year:'numeric'}) : String(d);
+const avg  = arr => { const v = arr.filter(x => x != null && !isNaN(x) && x > 0); return v.length ? v.reduce((a,b)=>a+Number(b),0)/v.length : 0; };
+const sum  = arr => arr.filter(x => x != null && !isNaN(x)).reduce((a,b)=>a+Number(b),0);
+
+function badge(s) {
+  if (!s) return '<span class="badge bx">—</span>';
+  const l = s.toLowerCase();
+  if (l==='complete')           return `<span class="badge bc">Complete</span>`;
+  if (l==='under construction') return `<span class="badge buc">Under Const.</span>`;
+  if (l==='milestone 5')        return `<span class="badge b5">M5</span>`;
+  if (l==='milestone 4')        return `<span class="badge b4">M4</span>`;
+  if (l==='milestone 3')        return `<span class="badge b3">M3</span>`;
+  if (l==='milestone 2')        return `<span class="badge b2">M2</span>`;
+  if (l==='milestone 1')        return `<span class="badge b1">M1</span>`;
+  if (l==='milestone 0')        return `<span class="badge b0">M0</span>`;
+  if (l==='sold')               return `<span class="badge bsold">Sold</span>`;
+  return `<span class="badge bx">${s}</span>`;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  FETCH + PARSE
+// ══════════════════════════════════════════════════════════════
+async function fetchFile() {
+  const r = await fetch(FILE_URL);
+  if (!r.ok) throw new Error(`Box returned ${r.status} ${r.statusText}`);
+  return r.arrayBuffer();
+}
+
+function parseSheets(buf) {
+  const wb  = XLSX.read(buf, { type:'array', cellDates:true });
+  const toJ = n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:null });
+  return { M: toJ('Master_Project_List'), MI: toJ('Milestone_Inputs'), C: toJ('CALC') };
+}
+
+// ══════════════════════════════════════════════════════════════
+//  BUILD DATASET — every field sourced from raw xlsx only
+// ══════════════════════════════════════════════════════════════
+function build({ M, MI, C }) {
+  // ── Master_Project_List cols (0-indexed):
+  //  0=ID 1=Name 2=City 3=Lead 4=PM 5=Status 6=Type 7=ContractDate 8=ClosingDeadline
+  //  9=PlannedUnits 10=UnitsForSale 11=LeadSource 12=Notes
+  const projects = [];
+  for (let i = 1; i < M.length; i++) {
+    const r = M[i];
+    if (!r[0]) continue;
+    projects.push({
+      id: r[0], name: r[1], city: r[2], lead: r[3], pm: r[4],
+      status: r[5], type: r[6], contractDate: r[7],
+      units: sn(r[9]), unitsForSale: sn(r[10]),
+    });
+  }
+
+  // ── Milestone_Inputs — pull city redlines directly from raw sheet
+  //  Row 0 = section headers, Row 1 = column headers, Rows 2+ = data
+  //  Col 33 (AH) = M3 Zoning Total Submittals (city redlines proxy)
+  //  Col 34 (AI) = not in this sheet per earlier read — skip
+  //  Col 47 (AV) = M5 City Redlines, Col 46 (AU) = Site Plan Total Submittals
+  //  Actual col indices from headers row (row index 1):
+  //  M3 Zoning Total Submittals = col 33, M3 City Redlines = col 34 (per field dict)
+  //  M5 Site Plan Total Submittals = col 46, M5 City Redlines = col 47
+  const miMap = {};
+  for (let i = 2; i < MI.length; i++) {
+    const r = MI[i];
+    if (!r[0]) continue;
+    miMap[r[0]] = {
+      m3ZoningSubmittals: sn(r[33]),
+      m3CityRedlines:     sn(r[34]),
+      m5Submittals:       sn(r[46]),
+      m5CityRedlines:     sn(r[47]),
+    };
+  }
+
+  // ── CALC sheet cols (0-indexed):
+  //  0=ID 1=Name 2=m0Days 3=m0Var 4=contractSuccess 5=yocM0
+  //  6=m1Days 7=m1Var 8=yocM1
+  //  10=m2Days 11=m2Var 12=m2Revisions 13=yocM2
+  //  15=zoningRequired 16=m3Days 17=m3Var 18=m3ZoningSubToAppr 19=m3ZoningSubmittals 20=yocM3
+  //  22=m4Days 23=m4Var 24=m4Revisions 25=yocM4
+  //  27=m5Days 28=m5Var 29=m5SitePlanSubToAppr 30=m5Submittals 31=yocM5
+  //  33=totalDays 34=totalVar 35=m0Units 36=m5Units 37=unitChange
+  //  38=yocDelta 39=entCostCurrent 40=entCostTotal
+  const calcMap = {};
+  for (let i = 2; i < C.length; i++) {
+    const r = C[i];
+    if (!r[0]) continue;
+    calcMap[r[0]] = {
+      contractSuccess:    r[4],
+      yocM0:              sn(r[5]),
+      m0Days:             sn(r[2]),  m0Var:  sn(r[3]),
+      m1Days:             sn(r[6]),  m1Var:  sn(r[7]),   yocM1: sn(r[8]),
+      m2Days:             sn(r[10]), m2Var:  sn(r[11]),  m2Revisions: sn(r[12]), yocM2: sn(r[13]),
+      zoningRequired:     r[15],
+      m3Days:             sn(r[16]), m3Var:  sn(r[17]),  m3ZoningSubToAppr: sn(r[18]), yocM3: sn(r[20]),
+      m4Days:             sn(r[22]), m4Var:  sn(r[23]),  m4Revisions: sn(r[24]), yocM4: sn(r[25]),
+      m5Days:             sn(r[27]), m5Var:  sn(r[28]),  m5SitePlanSubToAppr: sn(r[29]), yocM5: sn(r[31]),
+      totalDays:          sn(r[33]), totalVar: sn(r[34]),
+      m0Units:            sn(r[35]), m5Units: sn(r[36]),  unitChange: sn(r[37]),
+      yocDelta:           sn(r[38]),
+      entCostCurrent:     sn(r[39]), entCostTotal: sn(r[40]),
+    };
+  }
+
+  projects.forEach(p => {
+    if (calcMap[p.id])  Object.assign(p, calcMap[p.id]);
+    if (miMap[p.id])    Object.assign(p, miMap[p.id]);
+  });
+
+  return projects;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RENDER HELPERS
+// ══════════════════════════════════════════════════════════════
+let CH = {};  // chart instances
+
+function mkChart(id, cfg) {
+  if (CH[id]) CH[id].destroy();
+  CH[id] = new Chart(document.getElementById(id), cfg);
+}
+
+const CHART_OPTS = {
+  tickColor: 'rgba(232,226,214,0.45)',
+  gridColor: 'rgba(255,255,255,0.04)',
+  font: { family:'Lato', size:10, weight:'300' },
+  legendFont: { family:'Lato', size:11, weight:'300' },
+};
+
+// ── OVERVIEW ───────────────────────────────────────────────────
+function renderOverview(P) {
+  // KPIs
+  const active   = P.filter(p => !['complete','sold','not pursuing'].includes((p.status||'').toLowerCase()));
+  const uc       = P.filter(p => (p.status||'').toLowerCase() === 'under construction');
+  const yesLOI   = P.filter(p => p.contractSuccess === 'Yes').length;
+  const totalLOI = P.filter(p => ['Yes','No'].includes(p.contractSuccess)).length;
+  const tdV      = P.filter(p => p.totalDays > 0 && p.totalDays < 9999);
+  const ecV      = P.filter(p => p.entCostTotal > 0);
+  const yocV     = P.filter(p => p.yocM5 > 0);
+  const zonV     = P.filter(p => p.m3ZoningSubToAppr > 0);
+  const spV      = P.filter(p => p.m5SitePlanSubToAppr > 0);
+
+  const KPIs = [
+    { lbl:'LOI → Contract<br>Success Rate', val: totalLOI ? Math.round(yesLOI/totalLOI*100)+'%' : '—', sub:`${yesLOI} of ${totalLOI} projects` },
+    { lbl:'Active Projects',                val: active.length,                                           sub:`of ${P.length} total` },
+    { lbl:'Units Under<br>Construction',    val: fmt(uc.reduce((s,p)=>s+(p.units||0),0)),                sub:'across active projects' },
+    { lbl:'Avg M1→M5<br>Duration',          val: Math.round(avg(tdV.map(p=>p.totalDays)))+'d',           sub:'target 450 days' },
+    { lbl:'Avg Entitlement<br>Cost',         val: fmtC(Math.round(avg(ecV.map(p=>p.entCostTotal))/1000)*1000), sub:'per project' },
+    { lbl:'Avg Yield<br>on Cost',            val: (avg(yocV.map(p=>p.yocM5))*100).toFixed(2)+'%',        sub:'portfolio avg' },
+  ];
+  document.getElementById('kpi-grid').innerHTML = KPIs.map(k =>
+    `<div class="kpi"><div class="kpi-lbl">${k.lbl}</div><div class="kpi-val">${k.val}</div><div class="kpi-sub">${k.sub}</div></div>`
+  ).join('');
+
+  // Status bars
+  const SG = [
+    ['Complete',      p=>(p.status||'').toLowerCase()==='complete'],
+    ['Under Const.',  p=>(p.status||'').toLowerCase()==='under construction'],
+    ['Milestone 5',   p=>(p.status||'').toLowerCase()==='milestone 5'],
+    ['Milestone 4',   p=>(p.status||'').toLowerCase()==='milestone 4'],
+    ['Milestone 2–3', p=>['milestone 2','milestone 3'].includes((p.status||'').toLowerCase())],
+    ['Milestone 0–1', p=>['milestone 0','milestone 1'].includes((p.status||'').toLowerCase())],
+    ['Sold / Other',  p=>['sold','not pursuing'].includes((p.status||'').toLowerCase())],
+  ];
+  const mx = Math.max(...SG.map(([,fn])=>P.filter(fn).length), 1);
+  document.getElementById('status-bars').innerHTML = SG.map(([lbl,fn]) => {
+    const n = P.filter(fn).length;
+    return `<div class="brow"><div class="blbl">${lbl}</div><div class="btrack"><div class="bfill" style="width:${(n/mx*100).toFixed(1)}%"></div></div><div class="bval">${n}</div></div>`;
+  }).join('');
+  document.getElementById('portfolio-totals').innerHTML = `
+    <div class="sp"><span class="sk">Total Units (All Projects)</span><span class="sv">${fmt(sum(P.map(p=>p.units||0)))}</span></div>
+    <div class="sp"><span class="sk">Active Units</span><span class="sv">${fmt(sum(active.map(p=>p.units||0)))}</span></div>
+    <div class="sp"><span class="sk">Completed Units</span><span class="sv">${fmt(sum(P.filter(p=>(p.status||'').toLowerCase()==='complete').map(p=>p.units||0)))}</span></div>
+    <div class="sp"><span class="sk">Net Unit Change M0→M5</span><span class="sv">${sum(P.filter(p=>p.unitChange!=null).map(p=>p.unitChange||0))}</span></div>
+    <div class="sp"><span class="sk">Total Cost to Date</span><span class="sv">${fmtC(sum(P.map(p=>p.entCostCurrent||0)))}</span></div>`;
+
+  // Milestone avg bars
+  const MS = [['M0 Diligence','m0Days',60],['M1 LOI→Contract','m1Days',15],['M2 Prelim Plan','m2Days',180],['M3 Zoning/MDA','m3Days',90],['M4 Final Plan','m4Days',90],['M5 Precon','m5Days',90]];
+  const msA = MS.map(([,k])=>avg(P.filter(p=>p[k]>0).map(p=>p[k])));
+  const mxA = Math.max(...msA, 1);
+  document.getElementById('ms-bars').innerHTML = MS.map(([lbl,,tgt],i)=>{
+    const d = Math.round(msA[i]);
+    return `<div class="brow"><div class="blbl">${lbl}</div><div class="btrack"><div class="bfill ${d>tgt?'over':'good'}" style="width:${(msA[i]/mxA*100).toFixed(1)}%"></div></div><div class="bval">${d}d</div></div>`;
+  }).join('');
+
+  // Red flags (all derived from CALC fields)
+  const FLAGS = [
+    {dot:'red',   txt:'M5 variance >100 days',         n:P.filter(p=>p.m5Var>100).length},
+    {dot:'red',   txt:'Total M1→M5 >500 days',         n:P.filter(p=>p.totalDays>500).length},
+    {dot:'amber', txt:'M2 revisions >5',               n:P.filter(p=>p.m2Revisions>5).length},
+    {dot:'amber', txt:'Site plan approval >90 days',   n:P.filter(p=>p.m5SitePlanSubToAppr>90).length},
+    {dot:'amber', txt:'M4 duration >100 days',         n:P.filter(p=>p.m4Days>100).length},
+    {dot:'amber', txt:'M3 duration >100 days',         n:P.filter(p=>p.m3Days>100).length},
+    {dot:'amber', txt:'M2 duration >200 days',         n:P.filter(p=>p.m2Days>200).length},
+    {dot:'amber', txt:'M5 resubmittals >5',            n:P.filter(p=>p.m5Submittals>5).length},
+  ];
+  document.getElementById('red-flags').innerHTML = FLAGS.map(f =>
+    `<div class="frow"><div class="fdot f${f.dot}"></div><div class="ftxt">${f.txt}</div><div class="fct">${f.n}</div></div>`
+  ).join('');
+
+  // PM workload
+  const pmM = {};
+  active.forEach(p => {
+    if (!pmM[p.pm]) pmM[p.pm] = {cnt:0, units:0};
+    pmM[p.pm].cnt++; pmM[p.pm].units += p.units||0;
+  });
+  const mxU = Math.max(...Object.values(pmM).map(v=>v.units), 1);
+  document.getElementById('pm-tbody').innerHTML =
+    Object.entries(pmM).sort((a,b)=>b[1].cnt-a[1].cnt).map(([pm,v]) =>
+      `<tr><td class="nc">${pm||'—'}</td><td>${v.cnt}</td><td>${fmt(v.units)}</td><td><div class="btrack" style="width:70px"><div class="bfill" style="width:${(v.units/mxU*100).toFixed(0)}%"></div></div></td></tr>`
+    ).join('') +
+    `<tr><td style="color:var(--gold);font-style:italic">Total</td><td style="color:var(--gold)">${sum(Object.values(pmM).map(v=>v.cnt))}</td><td style="color:var(--gold)">${fmt(sum(Object.values(pmM).map(v=>v.units)))}</td><td></td></tr>`;
+
+  // Product mix
+  const tyM = {};
+  P.forEach(p => { tyM[p.type] = tyM[p.type]||{cnt:0,units:0}; tyM[p.type].cnt++; tyM[p.type].units+=p.units||0; });
+  document.getElementById('product-mix').innerHTML = Object.entries(tyM).map(([t,v]) =>
+    `<div class="sp"><span class="sk">${t||'Unknown'}</span><span class="sv">${v.cnt} projects · ${fmt(v.units)} units</span></div>`
+  ).join('');
+
+  // Status donut
+  const SC = SG.map(([lbl,fn])=>({lbl, n:P.filter(fn).length}));
+  mkChart('c-status', {
+    type:'doughnut',
+    data:{ labels:SC.map(s=>s.lbl), datasets:[{ data:SC.map(s=>s.n), backgroundColor:['#4a9a6a','#4a7ab5','#c9a84c','#b88040','#a87050','#985050','#666'], borderWidth:0, hoverOffset:4 }] },
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{ legend:{ display:true, position:'right', labels:{ color:'rgba(232,226,214,0.55)', font:CHART_OPTS.legendFont, boxWidth:9, padding:9 } },
+        tooltip:{ callbacks:{ label:c=>` ${c.label}: ${c.parsed}` } } } }
+  });
+}
+
+// ── PIPELINE ───────────────────────────────────────────────────
+let sortSt = {col:null, dir:'asc'};
+
+function renderPipeline(P) {
+  const sel = (id, vals) => { const el=document.getElementById(id); while(el.options.length>1)el.remove(1); vals.forEach(v=>el.add(new Option(v,v))); };
+  sel('f-pm', [...new Set(P.map(p=>p.pm).filter(Boolean))].sort());
+  sel('f-st', [...new Set(P.map(p=>p.status).filter(Boolean))].sort());
+  sel('f-ld', [...new Set(P.map(p=>p.lead).filter(Boolean))].sort());
+  sel('f-ty', [...new Set(P.map(p=>p.type).filter(Boolean))].sort());
+
+  function filtered() {
+    const pm=document.getElementById('f-pm').value, st=document.getElementById('f-st').value,
+          ld=document.getElementById('f-ld').value, ty=document.getElementById('f-ty').value,
+          q=document.getElementById('f-q').value.toLowerCase();
+    return P.filter(p=>(!pm||p.pm===pm)&&(!st||p.status===st)&&(!ld||p.lead===ld)&&(!ty||p.type===ty)&&
+      (!q||(p.name||'').toLowerCase().includes(q)||(p.city||'').toLowerCase().includes(q)));
+  }
+
+  function draw(rows) {
+    if (sortSt.col) {
+      rows = [...rows].sort((a,b) => {
+        let av=a[sortSt.col], bv=b[sortSt.col];
+        if (av==null) av=sortSt.dir==='asc'?Infinity:-Infinity;
+        if (bv==null) bv=sortSt.dir==='asc'?Infinity:-Infinity;
+        if (typeof av==='string') av=av.toLowerCase();
+        if (typeof bv==='string') bv=bv.toLowerCase();
+        return av<bv?(sortSt.dir==='asc'?-1:1):av>bv?(sortSt.dir==='asc'?1:-1):0;
+      });
+    }
+    document.getElementById('tcount').textContent = rows.length + ' projects';
+    document.getElementById('ptbody').innerHTML = rows.map(p => `
+      <tr>
+        <td>${p.id||'—'}</td>
+        <td class="nc">${p.name||'—'}</td>
+        <td>${p.city||'—'}</td>
+        <td>${p.pm||'—'}</td>
+        <td>${p.lead||'—'}</td>
+        <td>${badge(p.status)}</td>
+        <td>${p.type||'—'}</td>
+        <td>${fmt(p.units)}</td>
+        <td>${fmtDate(p.contractDate)}</td>
+        <td style="${p.totalDays>500?'color:var(--red)':''}">${fmtD(p.totalDays)}</td>
+        <td style="${p.totalVar>0?'color:var(--red)':p.totalVar<0?'color:var(--green)':''}">${p.totalVar!=null?(p.totalVar>0?'+':'')+Math.round(p.totalVar)+'d':'—'}</td>
+        <td>${fmtC(p.entCostTotal)}</td>
+        <td>${fmtP(p.yocM5)}</td>
+      </tr>`).join('');
+  }
+
+  ['f-pm','f-st','f-ld','f-ty'].forEach(id=>document.getElementById(id).addEventListener('change',()=>draw(filtered())));
+  document.getElementById('f-q').addEventListener('input',()=>draw(filtered()));
+  document.querySelectorAll('#ptable thead th[data-c]').forEach(th => {
+    th.addEventListener('click', () => {
+      const c=th.dataset.c;
+      sortSt={col:c, dir:sortSt.col===c&&sortSt.dir==='asc'?'desc':'asc'};
+      document.querySelectorAll('#ptable thead th').forEach(t=>t.classList.remove('sa','sd'));
+      th.classList.add(sortSt.dir==='asc'?'sa':'sd');
+      draw(filtered());
+    });
+  });
+  draw(filtered());
+}
+
+// ── MILESTONES ─────────────────────────────────────────────────
+function renderMilestones(P) {
+  const MS = [['M0','m0Days',60],['M1','m1Days',15],['M2','m2Days',180],['M3','m3Days',90],['M4','m4Days',90],['M5','m5Days',90]];
+  const avgs = MS.map(([,k])=>Math.round(avg(P.filter(p=>p[k]>0).map(p=>p[k]))));
+
+  mkChart('c-ms',{
+    type:'bar',
+    data:{ labels:MS.map(m=>m[0]+' ('+m[2]+'d target)'), datasets:[
+      {label:'Target', data:MS.map(m=>m[2]), backgroundColor:'rgba(74,122,181,0.28)', borderColor:'#4a7ab5', borderWidth:1},
+      {label:'Avg Actual', data:avgs, backgroundColor:avgs.map((v,i)=>v>MS[i][2]?'rgba(192,72,72,0.7)':'rgba(74,154,106,0.7)'), borderWidth:0}
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{color:CHART_OPTS.tickColor, font:CHART_OPTS.legendFont, boxWidth:9}}, tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y}d`}} },
+      scales:{ x:{ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font},grid:{color:CHART_OPTS.gridColor}},
+               y:{ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font, callback:v=>v+'d'},grid:{color:CHART_OPTS.gridColor}} } }
+  });
+
+  const tdV = P.filter(p=>p.totalDays>0&&p.totalDays<9999).sort((a,b)=>a.totalDays-b.totalDays);
+  document.getElementById('tdwrap').style.height = Math.max(290, tdV.length*20+60)+'px';
+  mkChart('c-td',{
+    type:'bar', indexAxis:'y',
+    data:{ labels:tdV.map(p=>p.name), datasets:[{label:'M1→M5 Days', data:tdV.map(p=>p.totalDays), backgroundColor:tdV.map(p=>p.totalDays>450?'rgba(192,72,72,0.7)':'rgba(74,154,106,0.7)'), borderWidth:0}] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.parsed.x}d (target 450d)`}} },
+      scales:{ x:{ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font, callback:v=>v+'d'},grid:{color:CHART_OPTS.gridColor}},
+               y:{ticks:{color:CHART_OPTS.tickColor, font:{family:'Lato',size:9.5,weight:'300'}, autoSkip:false},grid:{color:CHART_OPTS.gridColor}} } }
+  });
+
+  const m2V = P.filter(p=>p.m2Days>0);
+  const m4V = P.filter(p=>p.m4Days>0);
+  const m2Rev = P.filter(p=>p.m2Revisions>0);
+  const m4Rev = P.filter(p=>p.m4Revisions>0);
+  const avgM2DpR = avg(m2V.filter(p=>p.m2Revisions>0).map(p=>p.m2Days/p.m2Revisions));
+  const avgM4DpR = avg(m4V.filter(p=>p.m4Revisions>0).map(p=>p.m4Days/p.m4Revisions));
+
+  document.getElementById('m2s').innerHTML=`
+    <div class="sp"><span class="sk">Avg duration</span><span class="sv">${Math.round(avg(m2V.map(p=>p.m2Days)))}d</span></div>
+    <div class="sp"><span class="sk">Target</span><span class="sv">180d</span></div>
+    <div class="sp"><span class="sk">Avg variance</span><span class="sv">${Math.round(avg(m2V.map(p=>p.m2Var)))}d</span></div>
+    <div class="sp"><span class="sk">Projects over target</span><span class="sv">${P.filter(p=>p.m2Days>180).length}</span></div>`;
+
+  document.getElementById('m4s').innerHTML=`
+    <div class="sp"><span class="sk">Avg duration</span><span class="sv">${Math.round(avg(m4V.map(p=>p.m4Days)))}d</span></div>
+    <div class="sp"><span class="sk">Target</span><span class="sv">90d</span></div>
+    <div class="sp"><span class="sk">Avg variance</span><span class="sv">${Math.round(avg(m4V.map(p=>p.m4Var)))}d</span></div>
+    <div class="sp"><span class="sk">Projects over target</span><span class="sv">${P.filter(p=>p.m4Days>90).length}</span></div>`;
+
+  // Revision metrics — all from CALC sheet
+  document.getElementById('revs').innerHTML=`
+    <div class="sp"><span class="sk">M2 avg revisions</span><span class="sv">${avg(m2Rev.map(p=>p.m2Revisions)).toFixed(1)}</span></div>
+    <div class="sp"><span class="sk">M2 avg days / revision</span><span class="sv">${avgM2DpR.toFixed(1)}d</span></div>
+    <div class="sp"><span class="sk">M2 revisions >5</span><span class="sv">${P.filter(p=>p.m2Revisions>5).length}</span></div>
+    <div class="sp"><span class="sk">M4 avg revisions</span><span class="sv">${avg(m4Rev.map(p=>p.m4Revisions)).toFixed(1)}</span></div>
+    <div class="sp"><span class="sk">M4 avg days / revision</span><span class="sv">${avgM4DpR.toFixed(1)}d</span></div>`;
+
+  const tdVs = P.filter(p=>p.totalDays>0&&p.totalDays<9999);
+  document.getElementById('tsum').innerHTML=`
+    <div class="sp"><span class="sk">Avg total M1→M5</span><span class="sv">${Math.round(avg(tdVs.map(p=>p.totalDays)))}d</span></div>
+    <div class="sp"><span class="sk">Min total M1→M5</span><span class="sv">${Math.min(...tdVs.map(p=>p.totalDays))}d</span></div>
+    <div class="sp"><span class="sk">Max total M1→M5</span><span class="sv">${Math.max(...tdVs.map(p=>p.totalDays))}d</span></div>
+    <div class="sp"><span class="sk">Projects >500 days</span><span class="sv">${P.filter(p=>p.totalDays>500).length}</span></div>
+    <div class="sp"><span class="sk">Under target (≤450d)</span><span class="sv">${P.filter(p=>p.totalDays>0&&p.totalDays<=450).length}</span></div>`;
+}
+
+// ── EFFICIENCY ─────────────────────────────────────────────────
+function renderEfficiency(P) {
+  // Zoning — from CALC (m3ZoningSubToAppr) + Milestone_Inputs (m3ZoningSubmittals, m3CityRedlines)
+  const zV  = P.filter(p=>p.m3ZoningSubToAppr>0);
+  const zsV = P.filter(p=>p.m3ZoningSubmittals>0);
+  const zcV = P.filter(p=>p.m3CityRedlines>0);
+  const avgZDpS = avg(zV.filter(p=>p.m3ZoningSubmittals>0).map(p=>p.m3ZoningSubToAppr/p.m3ZoningSubmittals));
+
+  document.getElementById('zon-stats').innerHTML=`
+    <div class="sp"><span class="sk">Avg submittal → approval</span><span class="sv">${Math.round(avg(zV.map(p=>p.m3ZoningSubToAppr)))}d</span></div>
+    <div class="sp"><span class="sk">Avg # of submittals</span><span class="sv">${avg(zsV.map(p=>p.m3ZoningSubmittals)).toFixed(1)}</span></div>
+    <div class="sp"><span class="sk">Avg city redlines</span><span class="sv">${Math.round(avg(zcV.map(p=>p.m3CityRedlines)))}</span></div>
+    <div class="sp"><span class="sk">Avg days per submittal</span><span class="sv">${avgZDpS.toFixed(1)}d</span></div>
+    <div class="sp"><span class="sk">Min days to approval</span><span class="sv">${Math.min(...zV.map(p=>p.m3ZoningSubToAppr))}d</span></div>
+    <div class="sp"><span class="sk">Max days to approval</span><span class="sv">${Math.max(...zV.map(p=>p.m3ZoningSubToAppr))}d</span></div>
+    <div class="sp"><span class="sk">Projects requiring zoning</span><span class="sv">${P.filter(p=>p.zoningRequired==='Yes').length}</span></div>`;
+
+  // Site plan — from CALC (m5SitePlanSubToAppr, m5Submittals) + Milestone_Inputs (m5CityRedlines)
+  const spV  = P.filter(p=>p.m5SitePlanSubToAppr>0);
+  const spsV = P.filter(p=>p.m5Submittals>0);
+  const spcV = P.filter(p=>p.m5CityRedlines>0);
+  const avgSPdpS = avg(spV.filter(p=>p.m5Submittals>0).map(p=>p.m5SitePlanSubToAppr/p.m5Submittals));
+
+  document.getElementById('sp-stats').innerHTML=`
+    <div class="sp"><span class="sk">Avg submittal → approval</span><span class="sv">${Math.round(avg(spV.map(p=>p.m5SitePlanSubToAppr)))}d</span></div>
+    <div class="sp"><span class="sk">Avg # of submittals</span><span class="sv">${avg(spsV.map(p=>p.m5Submittals)).toFixed(1)}</span></div>
+    <div class="sp"><span class="sk">Avg city redlines</span><span class="sv">${Math.round(avg(spcV.map(p=>p.m5CityRedlines)))}</span></div>
+    <div class="sp"><span class="sk">Avg days per submittal</span><span class="sv">${avgSPdpS.toFixed(1)}d</span></div>
+    <div class="sp"><span class="sk">Min days to approval</span><span class="sv">${Math.min(...spV.map(p=>p.m5SitePlanSubToAppr))}d</span></div>
+    <div class="sp"><span class="sk">Max days to approval</span><span class="sv">${Math.max(...spV.map(p=>p.m5SitePlanSubToAppr))}d</span></div>
+    <div class="sp"><span class="sk">Projects with >5 submittals</span><span class="sv">${P.filter(p=>p.m5Submittals>5).length}</span></div>`;
+
+  // Lead chart — from Master (lead) + CALC (day columns)
+  const leads = [...new Set(P.map(p=>p.lead).filter(Boolean))];
+  const dayKeys = ['m0Days','m1Days','m2Days','m3Days','m4Days','m5Days'];
+  const colors = ['rgba(201,168,76,0.8)','rgba(74,154,106,0.8)','rgba(74,122,181,0.8)','rgba(192,72,72,0.8)'];
+  mkChart('c-lead',{
+    type:'bar',
+    data:{ labels:['M0','M1','M2','M3','M4','M5'], datasets:leads.map((lead,i)=>({
+      label:lead,
+      data:dayKeys.map(k=>{ const v=avg(P.filter(p=>p.lead===lead&&p[k]>0).map(p=>p[k])); return Math.round(v)||null; }),
+      backgroundColor:colors[i%colors.length], borderWidth:0
+    })) },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{color:CHART_OPTS.tickColor, font:CHART_OPTS.legendFont, boxWidth:9}} },
+      scales:{ x:{ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font},grid:{color:CHART_OPTS.gridColor}},
+               y:{ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font, callback:v=>v+'d'},grid:{color:CHART_OPTS.gridColor}} } }
+  });
+}
+
+// ── YOC ────────────────────────────────────────────────────────
+function renderYoC(P) {
+  const MS = [
+    {key:'yocM0', lbl:'M0 — Initial Diligence'},
+    {key:'yocM1', lbl:'M1 — LOI → Contract'},
+    {key:'yocM2', lbl:'M2 — Prelim Site Plan'},
+    {key:'yocM3', lbl:'M3 — Zoning/MDA'},
+    {key:'yocM4', lbl:'M4 — Final Site Plan'},
+    {key:'yocM5', lbl:'M5 — Approvals/Precon'},
+  ];
+  const avgs = MS.map(m => avg(P.filter(p=>p[m.key]>0).map(p=>p[m.key])));
+  const prevAvg = MS.reduce((s,m,i) => s+avgs[i], 0) / MS.length;
+
+  document.getElementById('yoc-ms').innerHTML = MS.map((m,i) => {
+    const pct = (avgs[i]/0.08*100).toFixed(1);
+    const delta = i > 0 ? avgs[i] - avgs[i-1] : null;
+    const dStr = delta != null ? (delta>=0?'+':'') + (delta*100).toFixed(3)+'%' : '';
+    const dCol = delta != null ? (delta<0?'color:var(--red)':'color:var(--green)') : '';
+    return `<div class="yrow">
+      <div class="ylbl">${m.lbl}</div>
+      <div class="ybar"><div class="ytrack"><div class="yfill" style="width:${pct}%"></div></div></div>
+      <div class="yval">${(avgs[i]*100).toFixed(3)}%</div>
+      <div class="ydelta" style="${dCol}">${dStr}</div>
+    </div>`;
+  }).join('');
+
+  // Entitlement cost — from CALC sheet only
+  const ecV = P.filter(p=>p.entCostTotal>0);
+  document.getElementById('ent-sum').innerHTML=`
+    <div class="sp"><span class="sk">Total cost to date</span><span class="sv">${fmtC(sum(P.map(p=>p.entCostCurrent||0)))}</span></div>
+    <div class="sp"><span class="sk">Avg cost per project</span><span class="sv">${fmtC(Math.round(avg(ecV.map(p=>p.entCostTotal))))}</span></div>
+    <div class="sp"><span class="sk">Min cost (with data)</span><span class="sv">${fmtC(Math.min(...ecV.map(p=>p.entCostTotal)))}</span></div>
+    <div class="sp"><span class="sk">Max cost (with data)</span><span class="sv">${fmtC(Math.max(...ecV.map(p=>p.entCostTotal)))}</span></div>
+    <div class="sp"><span class="sk">Projects with cost data</span><span class="sv">${ecV.length} of ${P.length}</span></div>
+    <div class="sp"><span class="sk">Avg YoC delta M0→M5</span><span class="sv">${avg(P.filter(p=>p.yocDelta!=null).map(p=>p.yocDelta*100)).toFixed(3)}%</span></div>`;
+
+  mkChart('c-yoc',{
+    type:'bar',
+    data:{ labels:MS.map(m=>m.lbl.split('—')[0].trim()), datasets:[{label:'Portfolio Avg YoC', data:avgs.map(v=>parseFloat((v*100).toFixed(4))), backgroundColor:'rgba(201,168,76,0.6)', borderColor:'rgba(201,168,76,0.9)', borderWidth:1}] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{color:CHART_OPTS.tickColor, font:CHART_OPTS.legendFont, boxWidth:9}}, tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(4)}%`}} },
+      scales:{ x:{ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font},grid:{color:CHART_OPTS.gridColor}},
+               y:{min:6.4, max:6.9, ticks:{color:CHART_OPTS.tickColor, font:CHART_OPTS.font, callback:v=>v.toFixed(2)+'%'},grid:{color:CHART_OPTS.gridColor}} } }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════════════
+async function init() {
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('dash').style.display    = 'none';
+  document.getElementById('errbox').style.display  = 'none';
+  document.getElementById('stxt').textContent      = 'Loading…';
+  document.getElementById('sdot').style.background = 'var(--gold)';
+
+  try {
+    const buf = await fetchFile();
+    const P   = build(parseSheets(buf));
+
+    renderOverview(P);
+    renderPipeline(P);
+    renderMilestones(P);
+    renderEfficiency(P);
+    renderYoC(P);
+
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('dash').style.display    = 'block';
+    document.getElementById('stxt').textContent      = 'Live · Box';
+    document.getElementById('sdot').style.background = '#4a9a6a';
+    document.getElementById('ts').textContent        = 'Updated ' + new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    document.getElementById('fsrc').textContent      = `Source: Box · DAI Project Tracker MASTER.xlsx · ${P.length} projects · ${new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}`;
+  } catch (err) {
+    console.error(err);
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('errbox').style.display  = 'flex';
+    document.getElementById('stxt').textContent      = 'Error';
+    document.getElementById('sdot').style.background = 'var(--red)';
+    document.getElementById('errmsg').textContent    = `Could not load the file from Box. ${err.message}. Check that the shared link is still active at daiutah.box.com, or try refreshing.`;
+  }
+}
+
+// ── TABS
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.tsec').forEach(x=>x.classList.remove('on'));
+    t.classList.add('on');
+    document.getElementById('t-'+t.dataset.t).classList.add('on');
+  });
+});
+
+init();
+</script>
+</body>
+</html>
